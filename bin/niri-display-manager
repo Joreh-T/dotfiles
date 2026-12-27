@@ -3,5 +3,8 @@
 # blocks into config.kdl, supports named profiles + hotplug auto-apply.
 # Upstream: https://github.com/rickycbanks/niri_display_manager
 # Source checkout + uv venv live in ~/.local/share/niri-display-manager
-# (update with: git -C ~/.local/share/niri-display-manager pull && uv sync --project ~/.local/share/niri-display-manager)
-exec uv run --project "$HOME/.local/share/niri-display-manager" niri-display-manager "$@"
+# (update with: git -C ~/.local/share/niri-display-manager pull && "$HOME/.local/bin/uv" sync --project ~/.local/share/niri-display-manager)
+# NOTE: absolute uv path — the user systemd manager PATH has no ~/.local/bin
+# (same gotcha as wallpaper-rotate.service), and `exec uv` exiting 127 with
+# Restart=on-failure turns into a 5s crash loop.
+exec "$HOME/.local/bin/uv" run --project "$HOME/.local/share/niri-display-manager" niri-display-manager "$@"
