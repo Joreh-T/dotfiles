@@ -348,11 +348,11 @@ action = "command"
 command = "bash -c 'on_ac_power && noctalia msg session lock'"
 enabled = true
 
-# screen off 10 s after lock (native; auto powers back on at unlock)
+# screen off 60 s after lock (native; auto powers back on at unlock)
 
 [idle.behavior.screen-off]
 timeout = 0
-locked_timeout = 10
+locked_timeout = 60
 action = "screen_off"
 enabled = true
 
@@ -383,7 +383,7 @@ delete   = ["del"]
 [bar.main]
 position           = "top"          # top | bottom | left | right
 thickness          = 44
-background_opacity = 0.7
+background_opacity = 0.5
 radius             = 20
 margin_ends        = 280
 margin_edge        = 1
