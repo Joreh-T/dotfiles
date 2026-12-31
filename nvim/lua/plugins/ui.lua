@@ -7,6 +7,13 @@ return {
         event = "BufRead",
         config = function()
             vim.g.rainbow_delimiters = {
+                -- 0.13: vim grammar 已修正 dictionnary→dictionary typo，c_sharp 移除了 tuple_pattern 节点，
+                -- 插件自带 query（上游也未修）跟不上新 parser → 用 dotfiles 里的修正版 query
+                query = {
+                    [""] = "rainbow-delimiters",
+                    vim = "rainbow-delimiters-fixed",
+                    c_sharp = "rainbow-delimiters-fixed",
+                },
                 -- strategy = {
                 --   [""] = rainbow_delimiters.strategy["global"],
                 --   vim = rainbow_delimiters.strategy["local"],

@@ -136,3 +136,10 @@ map("n", "<leader>gH", utils.toggle_history_view, { noremap = true, silent = tru
 --     map("n", "<leader>gL", function() Snacks.picker.git_log() end, { desc = "Git Log (cwd)" })
 -- end
 -------------------------End Of Git Tools -------------------------
+
+------------------------- Multicursor (0.13) -------------------------
+-- Ctrl-L 保留窗口跳转，多光标清除改用 <leader>mc（底层就是清 nvim.multicursor 命名空间）
+-- 单个移除：2Q；逐个扫：]CQ；误清恢复：gQ
+map({ "n", "x" }, "<leader>mc", function()
+    vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace("nvim.multicursor"), 0, -1)
+end, { noremap = true, silent = true, desc = "Clear Multicursors" })

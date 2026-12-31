@@ -130,19 +130,19 @@ vim.api.nvim_create_autocmd({ "WinEnter", "VimResume" }, {
 --         end
 --     end,
 -- })
-local welcome_set_flag = false
 vim.api.nvim_create_autocmd({ "BufWinEnter" }, {
     group = newGroup("welcome-tips"),
     pattern = "*",
     desc = "Joreh's Welcome Buffer",
     callback = function(args)
-        if vim.fn.argc() ~= 1 then
+        if not utils.started_with_directory() then
             vim.api.nvim_del_autocmd(args.id)
             return
         end
 
-        local stats = vim.uv.fs_stat(vim.fn.argv(0))
-        if not stats or stats.type ~= "directory" then
+        -- 真实文件进入窗口 = welcome 阶段结束（dashboard 工作流收尾），回收 autocmd。
+        -- 不能用定时回收：yazi 可能开很久，退出时仍需要 welcome 兑底
+        if utils.is_real_file_buffer(args.buf) then
             vim.api.nvim_del_autocmd(args.id)
             return
         end
@@ -159,14 +159,6 @@ vim.api.nvim_create_autocmd({ "BufWinEnter" }, {
             end, 100)
         elseif utils.has_yazi() then
             utils.set_welcome_buffer(args.buf)
-            if false == welcome_set_flag then
-                welcome_set_flag = true
-                -- The ID of the empty buffer that is last displayed in the window cannot be determined.
-                -- To display the prompt interface in all empty buffers, delay the deletion of this autocmd
-                vim.defer_fn(function()
-                    vim.api.nvim_del_autocmd(args.id)
-                end, 5000)
-            end
         end
     end,
 })
@@ -367,25 +359,11 @@ vim.api.nvim_create_autocmd({ "BufWinEnter" }, {
     group = newGroup("setup-notUse-buffer"),
     callback = function(args)
         local filetype = vim.bo[args.buf].filetype
-        local is_swapfile = vim.bo[args.buf].swapfile
-        local bufname = vim.api.nvim_buf_get_name(args.buf)
-        local bufs = vim.fn.getbufinfo({ buflisted = 1 })
-        local count = #bufs
-
-        -- vim.notify("buf count: " .. count .. ", filetype: " .. filetype, vim.log.levels.DEBUG, { title = "Welcome Buffer Cleanup" })
-        local is_ignored_ft = { "welcome", "yazi", "dashboard" }
-
-        if "" == filetype or "" == bufname or not is_swapfile then
+        -- yazi/dashboard 是 buftype 普通的过渡缓冲，不算“真实文件进入”
+        if not utils.is_real_file_buffer(args.buf) or filetype:match("yazi") or filetype:match("dashboard") then
             return
         end
-
-        for _, t in ipairs(is_ignored_ft) do
-            if filetype:match(t) then
-                return
-            end
-        end
-
-        if count > 2 then
+        if #vim.fn.getbufinfo({ buflisted = 1 }) > 2 then
             return
         end
 

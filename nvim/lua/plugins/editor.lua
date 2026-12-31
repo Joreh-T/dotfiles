@@ -751,13 +751,14 @@ return {
                     vim.api.nvim_set_hl(0, "OutlineBackground", { fg = "#cfcfcf", bg = "#24272e" })
 
                     local bufnr = args.buf
-                    local stats = vim.uv.fs_stat(vim.fn.argv(0))
 
                     if vim.fn.argv(0) and "leetcode" == vim.fn.argv(0) then
                         return
                     end
 
-                    if stats and stats.type == "directory" and "" == vim.bo[bufnr].filetype then
+                    -- 目录/welcome 过渡缓冲不应触发 Outline（nvim . 启动时 0.13 目录缓冲 ft=directory）
+                    local ft = vim.bo[bufnr].filetype
+                    if ft == "directory" or ft == "welcome" then
                         return
                     end
 
@@ -1019,12 +1020,28 @@ return {
                 grep_in_selected_files = "fzf-lua", -- or "telescope"
                 grep_in_directory = "fzf-lua", -- or "telescope"
             },
+            -- yazi 退出后焦点可能落在 edgy 钉住的窗口(winfixbuf)上，默认 opener 在那里
+            -- :edit 会报 E1513 → 改开到第一个普通窗口（即 yazi 启动前所在的主窗口）
+            open_file_function = function(chosen_file)
+                if vim.wo.winfixbuf then
+                    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+                        if not vim.wo[w].winfixbuf then
+                            vim.api.nvim_set_current_win(w)
+                            break
+                        end
+                    end
+                end
+                require("yazi.openers").open_file(chosen_file)
+            end,
         },
         init = function()
             -- 👇 if you use `open_for_directories=true`, this is recommended
             -- mark netrw as loaded so it's not loaded at all.
             -- More details: https://github.com/mikavilpas/yazi.nvim/issues/802
             vim.g.loaded_netrwPlugin = 1
+            -- 0.13 同理禁用内置 dir.lua 浏览器：它的目录缓冲与 yazi 劫持互相干扰
+            -- （残窗占位 buffer / 焦点乱跳），目录浏览全部交给 yazi，行为回到 0.12
+            vim.g.loaded_nvim_dir_plugin = 1
         end,
     },
 

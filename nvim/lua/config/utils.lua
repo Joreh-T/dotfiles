@@ -576,6 +576,27 @@ function M.get_focused_window_col_scaled(factor)
     return math.max(1, result)
 end
 
+--- 当前 nvim 是以 "nvim <dir>" 启动的（dashboard 工作流：目录缓冲 → welcome → yazi）
+function M.started_with_directory()
+    if vim.fn.argc() ~= 1 then
+        return false
+    end
+    local stats = vim.uv.fs_stat(vim.fn.argv(0))
+    return stats ~= nil and stats.type == "directory"
+end
+
+--- 缓冲是否为“真实文件”（用户真正打开的内容）。目录/welcome/yazi 等过渡缓冲都不算。
+--- 0.13 起目录缓冲 ft=directory、mini.icons scratch 带 URI 名，都不是真实文件。
+function M.is_real_file_buffer(buf)
+    buf = buf or 0
+    local name = vim.api.nvim_buf_get_name(buf)
+    if vim.bo[buf].buftype ~= "" or name == "" or name:find("://") then
+        return false
+    end
+    local ft = vim.bo[buf].filetype
+    return ft ~= "directory" and ft ~= "welcome"
+end
+
 function M.set_welcome_buffer(buf)
     local ver = vim.version()
     local version = string.format("%s.%s.%s", ver.major, ver.minor, ver.patch)
@@ -583,14 +604,21 @@ function M.set_welcome_buffer(buf)
     local date = os.date("%Y-%m-%d %H:%M")
     buf = buf or vim.api.nvim_get_current_buf()
 
-    local buf_info = {
-        filetype = vim.bo[buf].filetype,
-        buftype = vim.bo[buf].buftype,
-        filename = vim.api.nvim_buf_get_name(buf),
-    }
-
-    if buf_info.filetype ~= "" or buf_info.buftype ~= "" or (buf_info.filename and buf_info.filename:match("lsp.log")) then
-        return
+    -- 载体必须是普通缓冲（目录缓冲也算，它是 nvim . 的起点）；带 URI 名的插件内部
+    -- scratch（mini.icons 的 filetype-match 载体，劫持后可能占着主窗口）不能改写，
+    -- 只能在它所在的窗口另建一个 welcome 缓冲顶替显示。
+    local name = vim.api.nvim_buf_get_name(buf)
+    if vim.bo[buf].buftype ~= "" then
+        local win = vim.fn.bufwinid(buf)
+        if name:find("^miniicons://") and win ~= -1 and not vim.wo[win].winfixbuf then
+            local nb = vim.api.nvim_create_buf(true, false)
+            vim.api.nvim_win_set_buf(win, nb)
+            return M.set_welcome_buffer(nb)
+        end
+        return false
+    end
+    if (vim.bo[buf].filetype ~= "" and vim.bo[buf].filetype ~= "directory") or name:match("lsp.log") then
+        return false
     end
 
     -- Store original window options
@@ -651,36 +679,48 @@ function M.set_welcome_buffer(buf)
         table.insert(message, 1, "")
     end
 
+    -- 先转成 nofile 草稿缓冲再写入：0.13 目录缓冲带 swapfile，若已有 swap 文件
+    -- （残留会话/并发实例），带 swap 写入会触发 E325 ATTENTION
+    vim.bo[buf].buftype = "nofile" -- Non-file buffer
+    vim.bo[buf].swapfile = false -- Do not generate swapfile
+    vim.bo[buf].readonly = false
+    vim.bo[buf].modifiable = true
+
     -- Write to buffer
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, message)
 
     -- Set buffer/window options
     vim.bo[buf].modified = false -- Do not mark as modified
-    vim.bo[buf].buftype = "nofile" -- Non-file buffer
     vim.bo[buf].filetype = "welcome" -- Set filetype to welcome
     vim.bo[buf].bufhidden = "wipe" -- Auto delete when closing window
-    vim.bo[buf].swapfile = false -- Do not generate swapfile
     vim.bo[buf].modifiable = false -- Not modifiable
     vim.bo[buf].readonly = true -- Read-only
     vim.wo.list = false -- Do not display invisible characters
     vim.wo.number = false -- Turn off line numbers
     vim.wo.relativenumber = false -- Turn off relative line numbers
 
-    -- Create an autocommand to restore window options when the buffer is wiped
-    vim.api.nvim_create_autocmd("BufWipeout", {
-        buffer = buf,
-        once = true,
+    -- welcome 改过窗口选项，离开窗口时恢复。不能只靠 BufWipeout：welcome 常被 :edit
+    -- 直接替换而不触发它，所以用 BufWinEnter 守卫“welcome 一离开这个窗口就恢复”。
+    local welcome_win = vim.api.nvim_get_current_win()
+    local restore_group = vim.api.nvim_create_augroup("welcome-restore-" .. buf, { clear = true })
+    vim.api.nvim_create_autocmd("BufWinEnter", {
+        group = restore_group,
         callback = function()
-            -- The window that was displaying the welcome buffer is likely the current one.
-            -- We need to check if it's still valid before restoring options.
-            local current_win = vim.api.nvim_get_current_win()
-            if vim.api.nvim_win_is_valid(current_win) then
-                vim.wo.list = original_wo.list
-                vim.wo.number = original_wo.number
-                vim.wo.relativenumber = original_wo.relativenumber
+            if not vim.api.nvim_win_is_valid(welcome_win) then
+                vim.api.nvim_del_augroup_by_id(restore_group)
+                return
             end
+            if vim.api.nvim_win_get_buf(welcome_win) == buf then
+                return -- welcome 还在这个窗口
+            end
+            vim.wo[welcome_win].list = original_wo.list
+            vim.wo[welcome_win].number = original_wo.number
+            vim.wo[welcome_win].relativenumber = original_wo.relativenumber
+            vim.api.nvim_del_augroup_by_id(restore_group)
         end,
     })
+
+    return true
 end
 
 function M.has_yazi()
