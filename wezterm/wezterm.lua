@@ -594,7 +594,12 @@ table.insert(config.hyperlink_rules, {
 -- Scrolling
 config.enable_scroll_bar = true
 config.scrollback_lines = 10000
-config.alternate_buffer_wheel_scroll_speed = 5
+-- In the alt screen (vim/less/etc.) scrolling is emulated with arrow keys.
+-- "match-primary" = follow the number of lines the primary screen would have scrolled
+-- (honors niri's scroll-factor and mouse_scroll_factor); a number N = exactly N key presses
+-- per scroll event regardless of speed (the old alternate_buffer_wheel_scroll_speed behavior,
+-- which feels out of control on a touchpad). Per-axis form: { vertical = "match-primary", horizontal = 5 }
+config.mouse_scroll_alternate_buffer_emulation = "match-primary"
 
 -- Mouse
 -- config.disable_default_mouse_bindings = true
@@ -646,16 +651,21 @@ config.mouse_bindings = {
     },
     { event = { Up = { streak = 1, button = "Left" } }, mods = "SHIFT", action = action.OpenLinkAtMouseCursor },
 
-    {
-        event = { Down = { streak = 1, button = { WheelDown = 1 } } },
-        mods = "NONE",
-        action = action.ScrollByLine(5),
-    },
-    {
-        event = { Down = { streak = 1, button = { WheelUp = 1 } } },
-        mods = "NONE",
-        action = action.ScrollByLine(-5),
-    },
+    -- Do not bind wheel events: before matching mouse_bindings wezterm normalizes the wheel
+    -- delta to 1 (mouseevent.rs "normalize delta and streak"), so a matching binding scrolls a
+    -- fixed N lines per event and returns -- niri's scroll-factor and finger speed are ignored.
+    -- The default binding (ScrollByCurrentEventWheelDelta) scrolls proportionally, which lets
+    -- scroll-factor take effect. Mouse wheel lines per notch: niri input.mouse.scroll-factor.
+    -- {
+    --     event = { Down = { streak = 1, button = { WheelDown = 1 } } },
+    --     mods = "NONE",
+    --     action = action.ScrollByLine(5),
+    -- },
+    -- {
+    --     event = { Down = { streak = 1, button = { WheelUp = 1 } } },
+    --     mods = "NONE",
+    --     action = action.ScrollByLine(-5),
+    -- },
 }
 
 --------------------------------- Events ---------------------------------

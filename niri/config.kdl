@@ -113,6 +113,9 @@ input {
         // drag-lock
         natural-scroll
         accel-speed 0
+        // Two-finger scroll speed multiplier (default 1.0). Lower = slower.
+        // Can be per-axis: scroll-factor vertical=0.5 horizontal=1.0
+        scroll-factor 0.5
         // accel-profile "flat"
         // scroll-method "two-finger"
         // disabled-on-external-mouse
